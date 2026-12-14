@@ -10,8 +10,13 @@
         <span class="dot" :class="d.online ? 'dot--on' : 'dot--off'"></span>
         <span class="device-name">{{ d.name }}</span>
         <span class="device-meta">{{ d.ip }}</span>
+        <div class="actions">
+        <span v-if="!d.canShutdown" class="server-label">Server</span>
+        <template v-else>
         <button class="action-btn action-btn--wake" title="Wake on LAN" :disabled="d.online" @click.stop="wake(d.id)">Wake</button>
         <button class="action-btn action-btn--off" title="Shutdown" :disabled="!d.online" @click.stop="shutdown(d.id)">Off</button>
+        </template>
+        </div>
       </div>
     </div>
   </div>
@@ -51,6 +56,7 @@ const devices = computed(() => {
       name: state?.name ?? id,
       ip: state?.ip ?? '',
       online: onlineRaw === 'ON' || onlineRaw === true,
+      canShutdown: state?.can_shutdown !== false,
     });
   }
   result.sort((a, b) => a.name.localeCompare(b.name));
@@ -63,6 +69,19 @@ function shutdown(id) { publish(`${prefix.value}/${id}/command`, 'shutdown'); }
 </script>
 
 <style scoped>
+.actions {
+  flex-shrink: 0;
+  width: 4.9rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.server-label {
+  width: 100%;
+  text-align: center;
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+}
 .machine-card {
   background: var(--bg-card);
   border: 1px solid var(--border);
@@ -140,6 +159,8 @@ function shutdown(id) { publish(`${prefix.value}/${id}/command`, 'shutdown'); }
 }
 
 .device-meta {
+  min-width: 5.4rem;
+  text-align: right;
   font-size: 0.7rem;
   color: #6b7499;
   flex-shrink: 0;
