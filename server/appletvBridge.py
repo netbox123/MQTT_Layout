@@ -236,18 +236,15 @@ def is_active_server():
         server_ip = socket.gethostbyname(ACTIVE_SERVER_HOSTNAME)
     except OSError:
         return None
-    try:
-        own = set(socket.gethostbyname_ex(socket.gethostname())[2])
-    except OSError:
-        own = set()
-    # Most reliable: the address the OS would use to reach the server is its own.
+    # The address the OS would use to reach the server is the server's own
+    # address only when the server is this Mac. (Don't use gethostname():
+    # macOS can report the reverse-DNS name, e.g. "sites.home.arpa" itself.)
     try:
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
             s.connect((server_ip, 9))
-            own.add(s.getsockname()[0])
+            return s.getsockname()[0] == server_ip
     except OSError:
-        pass
-    return server_ip in own
+        return None
 
 
 def wait_until_active():
