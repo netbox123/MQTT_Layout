@@ -22,6 +22,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { sunElevation, HORIZON } from './sun.js';
+import { isActive } from './activeServer.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // Overridable for tests
@@ -265,6 +266,10 @@ export function createAutomationEngine({ mqttClient, wsServer }) {
   }
 
   async function fire(a, reason) {
+    if (!isActive()) {
+      console.log(`[Automations] ${a.name}: triggered (${reason}) but this Mac is standby, skipped`);
+      return;
+    }
     const st = (runState[a.id] ??= {});
     if (st.running && a.mode !== 'restart') {
       console.log(`[Automations] ${a.name} still running, ignoring trigger`);

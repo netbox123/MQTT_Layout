@@ -19,6 +19,7 @@ import iptvRoutes from './iptvRoutes.js';
 import towRoutes from './towRoutes.js';
 import { startLgtvBridge, loadLgtvDevices } from './lgtvBridge.js';
 import { createAutomationEngine } from './automationEngine.js';
+import { isActive, onActiveChange, machineName } from './activeServer.js';
 
 // Kill any ffmpeg processes left over from a previous server session
 try {
@@ -1086,6 +1087,7 @@ function checkEventTriggers(topic, value) {
       }
     }
     if (!triggered) continue;
+    if (!isActive()) { console.log(`[Scenes] "${scene.name}" triggered via ${topic} but this Mac is standby, skipped`); continue; }
     wsServer.broadcast({ type: 'scene-trigger', scene_id: scene.id, auto: true });
     triggerScene(scene);
     console.log(`[Scenes] Triggered scene "${scene.name}" via ${topic} ${condition} ${target}`);
@@ -1178,6 +1180,7 @@ function checkSceneTimeTriggers() {
     if (scene.trigger_time !== currentTime) continue;
     const days = scene.trigger_days ?? [0,1,2,3,4,5,6];
     if (!days.includes(dayIndex)) continue;
+    if (!isActive()) { console.log(`[Scenes] "${scene.name}" time trigger ${currentTime} skipped: this Mac is standby`); continue; }
     wsServer.broadcast({ type: 'scene-trigger', scene_id: scene.id, auto: true });
     triggerScene(scene);
     console.log(`[Scenes] Time-triggered scene "${scene.name}" at ${currentTime}`);
@@ -1231,7 +1234,11 @@ app.get('/api/topics', (_req, res) => res.json(wsServer.knownTopics().sort()));
 app.get('/api/logs', (req, res) => res.json(getLogs(req.query.after)));
 
 // LG webOS TVs: Wake-on-LAN + local control socket over MQTT (lgtv/<id>/cmd).
-startLgtvBridge(loadMqttConfig());
+// Started only once this Mac is the active server (see activeServer.js).
+let lgtvStarted = false;
+onActiveChange((active) => {
+  if (active && !lgtvStarted) { lgtvStarted = true; startLgtvBridge(loadMqttConfig()); }
+});
 
 // Victron topic republisher: FlashMQ bridges N/# to .20 without prefix.
 // Re-publish as victron/N/# so HA integrations need no changes.
@@ -1240,7 +1247,7 @@ startLgtvBridge(loadMqttConfig());
   const cfg = loadMqttConfig();
   const brokerUrl = cfg.broker_url || 'mqtt://localhost:1883';
   const client = mqtt.connect(brokerUrl, {
-    clientId: 'victron-republisher',
+    clientId: `victron-republisher-${machineName()}`,
     username: cfg.username,
     password: cfg.password,
     reconnectPeriod: 5000,
@@ -1253,6 +1260,7 @@ startLgtvBridge(loadMqttConfig());
     });
   });
   client.on('message', (topic, payload) => {
+    if (!isActive()) return; // standby Mac: the active server republishes
     if (topic.startsWith('N/')) {
       client.publish('victron/' + topic, payload, { retain: false });
     } else if (topic.startsWith('victron/R/')) {

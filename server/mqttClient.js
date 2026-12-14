@@ -1,3 +1,4 @@
+import { machineName } from './activeServer.js';
 import mqtt from 'mqtt';
 import fs from 'fs';
 import path from 'path';
@@ -28,7 +29,9 @@ export function createMqttClient(pageConfigs, wsServer, onMessage = null) {
 
   function buildOptions(cfg) {
     const opts = {
-      clientId:        cfg.client_id         || undefined,
+      // One broker serves two servers (active + standby): suffix this Mac's name so
+      // they don't kick each other off with the same client ID.
+      clientId:        cfg.client_id ? `${cfg.client_id}-${machineName()}` : undefined,
       reconnectPeriod: cfg.reconnect_period_ms ?? 5000,
       connectTimeout:  cfg.connect_timeout_ms  ?? 10000,
       clean:           cfg.clean_session       ?? true,

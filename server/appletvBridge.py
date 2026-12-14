@@ -20,6 +20,9 @@ import logging
 import os
 import re
 import signal
+import socket
+import threading
+import time
 import sys
 
 import pyatv
@@ -220,7 +223,62 @@ class AppleTVBridge:
             bridge.close()
 
 
+ACTIVE_SERVER_HOSTNAME = os.environ.get("ACTIVE_SERVER_HOSTNAME", "sites.home.arpa")
+
+
+def is_active_server():
+    """True when the router name sites.home.arpa points at this Mac.
+
+    Two Macs can run identical copies; only the active one may hold the Apple TV
+    Companion session. None means the name could not be resolved.
+    """
+    try:
+        server_ip = socket.gethostbyname(ACTIVE_SERVER_HOSTNAME)
+    except OSError:
+        return None
+    try:
+        own = set(socket.gethostbyname_ex(socket.gethostname())[2])
+    except OSError:
+        own = set()
+    # Most reliable: the address the OS would use to reach the server is its own.
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect((server_ip, 9))
+            own.add(s.getsockname()[0])
+    except OSError:
+        pass
+    return server_ip in own
+
+
+def wait_until_active():
+    logged = False
+    while is_active_server() is not True:
+        if not logged:
+            log.info(f"Standby: {ACTIVE_SERVER_HOSTNAME} is another Mac, waiting until this Mac is the server")
+            logged = True
+        time.sleep(30)
+    log.info(f"Active: {ACTIVE_SERVER_HOSTNAME} points at this Mac")
+
+
+def start_watchdog(mq):
+    """Exit (launchd restarts us) when this Mac turns standby, or when MQTT stays
+    down for ~3 minutes, so a reconnect always resolves the broker name afresh."""
+    def run():
+        down = 0
+        while True:
+            time.sleep(30)
+            if is_active_server() is False:
+                log.info("This Mac is now standby, stopping the bridge")
+                os._exit(0)
+            down = 0 if mq.is_connected() else down + 1
+            if down >= 6:
+                log.warning("MQTT down for 3 minutes, restarting the bridge")
+                os._exit(1)
+    threading.Thread(target=run, daemon=True).start()
+
+
 def main():
+    wait_until_active()
     devices_cfg, mqtt_cfg = load_config()
 
     mq = mqtt.Client(
@@ -250,6 +308,7 @@ def main():
 
     mq.connect(mqtt_cfg["host"], mqtt_cfg["port"])
     mq.loop_start()
+    start_watchdog(mq)
 
     try:
         loop.run_until_complete(bridge.run())

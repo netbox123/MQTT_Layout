@@ -8,6 +8,7 @@
 // The first connection shows a pairing prompt on the TV; the key is then saved
 // back into that file.
 
+import { isActive, machineName } from './activeServer.js';
 import dgram from 'dgram';
 import fs from 'fs';
 import path from 'path';
@@ -284,13 +285,13 @@ export function startLgtvBridge(mqttCfg) {
   if (!devices.length) return;
 
   const client = mqtt.connect(mqttCfg.broker_url || 'mqtt://localhost:1883', {
-    clientId: 'lgtv-bridge',
+    clientId: `lgtv-bridge-${machineName()}`,
     username: mqttCfg.username,
     password: mqttCfg.password,
     reconnectPeriod: 5000,
     clean: true,
   });
-  const publish = (topic, value) => client.publish(topic, value, { retain: true });
+  const publish = (topic, value) => { if (isActive()) client.publish(topic, value, { retain: true }); };
 
   const links = new Map(devices.map(d => [d.id, new TvLink(d, publish)]));
 
@@ -300,6 +301,7 @@ export function startLgtvBridge(mqttCfg) {
     for (const l of links.values()) publish(`lgtv/${l.d.id}/state`, l.power);
   });
   client.on('message', (topic, payload) => {
+    if (!isActive()) return; // standby Mac: the active server handles TV commands
     const id = topic.split('/')[1];
     const link = links.get(id);
     if (link) link.command(payload.toString().trim());
