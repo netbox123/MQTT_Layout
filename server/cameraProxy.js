@@ -10,8 +10,15 @@ const RESTART_DELAY    =  3_000;  // wait 3 s before restarting
 // Active streams keyed by url — each entry holds the ffmpeg process and a set of response objects
 const activeStreams = new Map();
 
+// UniFi Protect serves rtsps:// with a self-signed cert for "unifi.local" (no IP in the SAN),
+// and ffmpeg >= 9 verifies TLS by default, so skip verification for rtsps on the LAN.
+function tlsArgs(url) {
+  return /^rtsps:\/\//i.test(url) ? ['-tls_verify', '0'] : [];
+}
+
 function startFfmpeg(url) {
   const ffmpeg = spawn('ffmpeg', [
+    ...tlsArgs(url),
     '-rtsp_transport', 'tcp',
     '-i', url,
     '-vf', 'fps=5,scale=640:-1',
@@ -137,6 +144,7 @@ export function handleCameraSnapshot(req, res) {
     return res.status(400).json({ error: 'url must be an rtsp:// or rtsps:// address' });
   }
   const ffmpeg = spawn('ffmpeg', [
+    ...tlsArgs(url),
     '-rtsp_transport', 'tcp',
     '-i', url,
     '-vframes', '1',
