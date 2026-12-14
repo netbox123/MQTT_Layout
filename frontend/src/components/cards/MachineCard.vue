@@ -11,10 +11,10 @@
         <span class="device-name">{{ d.name }}</span>
         <span class="device-meta">{{ d.ip }}</span>
         <div class="actions">
-        <span v-if="!d.canShutdown" class="server-label">Server</span>
+        <span v-if="d.isServer" class="server-label">Server</span>
         <template v-else>
         <button class="action-btn action-btn--wake" title="Wake on LAN" :disabled="d.online" @click.stop="wake(d.id)">Wake</button>
-        <button class="action-btn action-btn--off" title="Shutdown" :disabled="!d.online" @click.stop="shutdown(d.id)">Off</button>
+        <button class="action-btn action-btn--off" title="Shutdown" :disabled="!d.online || !d.canShutdown" @click.stop="shutdown(d.id)">Off</button>
         </template>
         </div>
       </div>
@@ -57,6 +57,7 @@ const devices = computed(() => {
       ip: state?.ip ?? '',
       online: onlineRaw === 'ON' || onlineRaw === true,
       canShutdown: state?.can_shutdown !== false,
+      isServer: state?.is_server === true,
     });
   }
   result.sort((a, b) => a.name.localeCompare(b.name));
