@@ -140,8 +140,8 @@
       v-if="editingCardIndex !== null && currentEditCard?.type !== 'grid' && currentEditCard?.type !== 'entities' && currentEditCard?.type !== 'musicassistant' && currentEditCard?.type !== 'notification' && currentEditCard?.type !== 'machine' && currentEditCard?.type !== 'tv' && currentEditCard?.type !== 'wled' && currentEditCard?.type !== 'wiim' && currentEditCard?.type !== 'kvmswitch' && currentEditCard?.type !== 'lgtv' && currentEditCard?.type !== 'scenes' && currentEditCard?.type !== 'irreceiver' && currentEditCard?.type !== 'towlist' && !(currentEditCard?.type === 'url' && editingCardIndex !== 'new')"
       :card="currentEditCard"
       :isNew="editingCardIndex === 'new'"
-      :title="currentEditCard?.type === 'weather' ? (editingCardIndex === 'new' ? 'New Weather Card' : 'Edit Weather Card') : currentEditCard?.type === 'camera' ? (editingCardIndex === 'new' ? 'New Camera Card' : 'Edit Camera Card') : currentEditCard?.type === 'webpage' ? (editingCardIndex === 'new' ? 'New Webpage Card' : 'Edit Webpage Card') : currentEditCard?.type === 'pizza' ? (editingCardIndex === 'new' ? 'New Pizza Card' : 'Edit Pizza Card') : currentEditCard?.type === 'url' ? (editingCardIndex === 'new' ? 'New Url Card' : 'Edit Url Card') : currentEditCard?.type === 'machine' ? (editingCardIndex === 'new' ? 'New Machines Card' : 'Edit Machines') : currentEditCard?.type === 'tv' ? (editingCardIndex === 'new' ? 'New TVs Card' : 'Edit TVs') : currentEditCard?.type === 'wledconfig' ? (editingCardIndex === 'new' ? 'New WLED Devices Card' : 'Edit WLED Devices') : ''"
-      :hiddenFields="currentEditCard?.type === 'pizza' ? ['title', 'mqtt_topic'] : currentEditCard?.type === 'url' ? ['title', 'mqtt_topic'] : currentEditCard?.type === 'wledconfig' ? ['mqtt_topic'] : currentEditCard?.type === 'scenes' ? ['mqtt_topic'] : currentEditCard?.type === 'theme' ? ['mqtt_topic'] : []"
+      :title="editModalTitle"
+      :hiddenFields="currentEditCard?.type === 'pizza' ? ['title', 'mqtt_topic'] : currentEditCard?.type === 'url' ? ['title', 'mqtt_topic'] : currentEditCard?.type === 'wledconfig' ? ['mqtt_topic'] : currentEditCard?.type === 'scenes' ? ['mqtt_topic'] : currentEditCard?.type === 'theme' ? ['mqtt_topic'] : currentEditCard?.type === 'serverlog' ? ['mqtt_topic'] : []"
       @save="handleSave"
       @cancel="editingCardIndex = null"
       @delete="deleteCard"
@@ -174,6 +174,7 @@ import WledConfigCard from '../components/cards/WledConfigCard.vue';
 import WiimCard from '../components/cards/WiimCard.vue';
 import KvmSwitchCard from '../components/cards/KvmSwitchCard.vue';
 import AutomationsCard from '../components/cards/AutomationsCard.vue';
+import ServerLogCard from '../components/cards/ServerLogCard.vue';
 import LgTvCard from '../components/cards/LgTvCard.vue';
 import ScenesCard from '../components/cards/ScenesCard.vue';
 import ThemeCard from '../components/cards/ThemeCard.vue';
@@ -386,7 +387,7 @@ const cardDefaults = {
   webpage:  { type: 'webpage',  title: '',             url: '',        position: { x: 1, y: 1, w: 3, h: 2 } },
   weather:   { type: 'weather',   location_name: 'Weather', lat: '', lon: '', position: { x: 1, y: 1, w: 3, h: 3 } },
   entities:  { type: 'entities',  rows: 2, items: [], position: { x: 1, y: 1, w: 2, h: 2 } },
-  musicassistant: { type: 'musicassistant', title: 'Music Assistant', ma_url: 'http://192.168.0.100:8095', ma_token: '', position: { x: 1, y: 1, w: 3, h: 3 } },
+  musicassistant: { type: 'musicassistant', title: 'Music Assistant', ma_url: 'http://mqtt.home.arpa:8095', ma_token: '', position: { x: 1, y: 1, w: 3, h: 3 } },
   notification: { type: 'notification', title: 'New Notification Card', max_items: 20, position: { x: 1, y: 1, w: 2, h: 3 } },
   machine: { type: 'machine', title: 'Machines', mqtt_prefix: 'site_dashboard/machines', position: { x: 1, y: 1, w: 2, h: 3 } },
   tv: { type: 'tv', title: 'TVs', mqtt_prefix: 'site_dashboard/tvs', position: { x: 1, y: 1, w: 2, h: 3 } },
@@ -401,11 +402,25 @@ const cardDefaults = {
   kvmswitch: { type: 'kvmswitch', title: 'KVM Switch', mqtt_topic: 'kvm/shed8b/active', pulse_ms: 300, position: { x: 1, y: 1, w: 3, h: 2 } },
   scenes: { type: 'scenes', title: 'New Scenes', position: { x: 1, y: 1, w: 2, h: 3 } },
   automations: { type: 'automations', title: 'Automations', position: { x: 1, y: 1, w: 3, h: 3 } },
+  serverlog: { type: 'serverlog', title: 'Server Log', position: { x: 1, y: 1, w: 6, h: 4 } },
   theme: { type: 'theme', title: 'Themes', position: { x: 1, y: 1, w: 2, h: 3 } },
   about: { type: 'about', title: 'About', link_text: '', link_url: '', position: { x: 1, y: 1, w: 3, h: 4 } },
   towlist: { type: 'towlist', years: [], position: { x: 1, y: 1, w: 3, h: 4 } },
   towdetail: { type: 'towdetail', position: { x: 1, y: 1, w: 6, h: 6 } },
 };
+
+// Card names for the generic edit modal title ("Edit <name> Card")
+const cardTypeNames = {
+  sensor: 'Sensor', gauge: 'Gauge', switch: 'Switch', indicator: 'Indicator', text: 'Text',
+  button: 'Button', camera: 'Camera', webpage: 'Webpage', weather: 'Weather', pizza: 'Pizza',
+  url: 'Url', wledconfig: 'WLED Devices', irtransmitter: 'IR Transmitters', automations: 'Automations',
+  serverlog: 'Server Log', theme: 'Themes', about: 'About', towdetail: 'Tow Detail', recipe: 'Recipe',
+};
+const editModalTitle = computed(() => {
+  const type = currentEditCard.value?.type ?? '';
+  const name = cardTypeNames[type] ?? (type.charAt(0).toUpperCase() + type.slice(1));
+  return `${editingCardIndex.value === 'new' ? 'New' : 'Edit'} ${name} Card`;
+});
 
 function findEmptyPosition(w, h) {
   const occupied = new Set();
@@ -465,6 +480,7 @@ const typeMap = {
   lgtv: LgTvCard,
   scenes: ScenesCard,
   automations: AutomationsCard,
+  serverlog: ServerLogCard,
   theme: ThemeCard,
   irtransmitter: IrTransmitterCard,
   irreceiver: IrReceiverCard,
@@ -620,7 +636,7 @@ async function addCard(newCard) {
 
 .card-url-add-btn {
   position: absolute;
-  top: 0.4rem;
+  top: calc(0.4rem - 2px);
   right: calc(0.4rem + 28px);
   z-index: 10;
   background: var(--bg-card-hover);
@@ -654,7 +670,7 @@ async function addCard(newCard) {
 
 .card-edit-btn {
   position: absolute;
-  top: 0.4rem;
+  top: calc(0.4rem - 2px);
   right: 0.4rem;
   z-index: 10;
   background: var(--bg-card-hover);

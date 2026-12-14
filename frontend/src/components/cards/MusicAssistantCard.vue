@@ -96,7 +96,7 @@ const props = defineProps({
 });
 
 const ma = useMusicAssistant(
-  props.card.ma_url || 'http://192.168.0.100:8095',
+  props.card.ma_url || 'http://mqtt.home.arpa:8095',
   props.card.ma_token || '',
 );
 
@@ -205,7 +205,7 @@ const progressPct = computed(() => duration.value ? Math.min(100, (localElapsed.
 const maArtUrl = computed(() => {
   const qItem = currentItem.value;
   const item  = currentTrack.value;
-  const base  = (props.card.ma_url || 'http://192.168.0.100:8095').replace(/\/$/, '');
+  const base  = (props.card.ma_url || 'http://mqtt.home.arpa:8095').replace(/\/$/, '');
 
   function buildUrl(imgObj) {
     if (!imgObj) return '';
@@ -223,29 +223,24 @@ const maArtUrl = computed(() => {
   return buildUrl(item.metadata?.images?.[0] || item.album?.metadata?.images?.[0]);
 });
 
-// ── Last.fm per-song album art (radio streams) ─────────────────────────────
-const lastfmArtUrl = ref('');
-let lastfmCacheKey = '';
+// ── Per-song album art for radio streams (server looks it up on iTunes / Deezer) ──
+const songArtUrl = ref('');
+let songArtKey = '';
 
 watch(
   [() => currentItem.value?.streamdetails?.stream_metadata?.artist,
    () => currentItem.value?.streamdetails?.stream_metadata?.title],
   async ([artist, title]) => {
-    const apiKey = props.card.lastfm_api_key;
-    if (!apiKey || !artist || !title) { lastfmArtUrl.value = ''; return; }
+    if (!artist || !title) { songArtUrl.value = ''; songArtKey = ''; return; }
     const key = `${artist}|||${title}`;
-    if (key === lastfmCacheKey) return;
-    lastfmCacheKey = key;
+    if (key === songArtKey) return;
+    songArtKey = key;
     try {
-      const url = `/api/lastfm?api_key=${encodeURIComponent(apiKey)}&artist=${encodeURIComponent(artist)}&track=${encodeURIComponent(title)}`;
-      const res  = await fetch(url);
+      const res = await fetch(`/api/art?artist=${encodeURIComponent(artist)}&track=${encodeURIComponent(title)}`);
       const data = await res.json();
-      const images = data?.track?.album?.image ?? [];
-      const img = images.find(i => i.size === 'extralarge') ?? images[images.length - 1];
-      console.log('[lastfm]', artist, '-', title, '→', img?.['#text'], data?.error, data?.message);
-      lastfmArtUrl.value = img?.['#text'] || '';
+      if (songArtKey === key) songArtUrl.value = data?.url || '';
     } catch {
-      lastfmArtUrl.value = '';
+      if (songArtKey === key) songArtUrl.value = '';
     }
   },
   { immediate: true },
@@ -253,7 +248,7 @@ watch(
 
 // Route through dashboard proxy so canvas can read pixels (same-origin)
 const artUrl = computed(() => {
-  const url = lastfmArtUrl.value || maArtUrl.value;
+  const url = songArtUrl.value || maArtUrl.value;
   return url ? `/api/imageproxy?url=${encodeURIComponent(url)}` : '';
 });
 

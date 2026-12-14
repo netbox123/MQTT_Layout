@@ -7,7 +7,8 @@ export const useMqttStore = defineStore('mqtt', {
   }),
   actions: {
     setTopicValue(topic, value) {
-      this.topicValues[topic] = value;
+      if (value === '') delete this.topicValues[topic]; // cleared retained topic
+      else this.topicValues[topic] = value;
     },
     setStatus(status) {
       this.status = status;

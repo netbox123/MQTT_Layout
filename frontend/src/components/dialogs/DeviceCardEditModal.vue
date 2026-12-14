@@ -2,7 +2,7 @@
   <Teleport to="body">
     <div class="modal-backdrop" @click.self="$emit('cancel')">
       <div class="modal">
-        <h2 class="modal-title">{{ isNew ? `New ${label} Card` : `Edit ${label}` }}</h2>
+        <h2 class="modal-title">{{ isNew ? `New ${label} Card` : `Edit ${label} Card` }}</h2>
 
         <div class="fields">
           <div class="mobile-row">

@@ -3,7 +3,7 @@
     <div class="card-header">
       <svg viewBox="0 0 24 24" fill="currentColor" class="header-icon"><path :d="mdiRobot" /></svg>
       <span class="header-title">{{ card.title || 'Automations' }}</span>
-      <span v-if="sun" class="sun-state" :title="`Sun elevation ${sun.elevation}°`">
+      <span v-if="sun" class="sun-state" :class="{ 'sun-state--editing': editing }" :title="`Sun elevation ${sun.elevation}°`">
         <svg viewBox="0 0 24 24" fill="currentColor" class="sun-icon">
           <path :d="sun.below_horizon ? mdiWeatherNight : mdiWeatherSunny" />
         </svg>
@@ -44,6 +44,22 @@
           </label>
 
           <div class="editor-section-title">When</div>
+          <label class="field">
+            <span class="field-label">Trigger</span>
+            <select class="editor-input" v-model="form.trigger.type">
+              <option value="mqtt">An MQTT topic changes</option>
+              <option value="time">At a time of day</option>
+            </select>
+          </label>
+          <div v-if="form.trigger.type === 'time'" class="field">
+            <span class="field-label">At (every day)</span>
+            <div v-for="(t, i) in form.trigger.times" :key="'tm' + i" class="topic-row">
+              <input class="editor-input editor-input--time" type="time" v-model="form.trigger.times[i]" />
+              <button v-if="form.trigger.times.length > 1" class="row-edit-btn row-edit-btn--del" title="Remove time" @click="form.trigger.times.splice(i, 1)">✕</button>
+            </div>
+            <button class="add-step-btn" @click="form.trigger.times.push('')">+ Add time</button>
+          </div>
+          <template v-else>
           <div class="field">
             <span class="field-label">One of these MQTT topics changes</span>
             <div v-for="(t, i) in form.trigger.topics" :key="'t' + i" class="topic-row">
@@ -62,6 +78,7 @@
               <input class="editor-input" type="text" v-model="form.trigger.to" placeholder="any value" />
             </label>
           </div>
+          </template>
 
           <div class="editor-section-title">Only if</div>
           <label class="field">
@@ -244,9 +261,10 @@ function relTime(iso) {
 function metaText(a) {
   if (!a.enabled) return 'Disabled';
   if (a.running) return 'Running…';
-  if (!a.last_triggered) return 'Never ran';
+  const at = a.trigger?.type === 'time' ? [a.trigger.at].flat().join(', ') + ' · ' : '';
+  if (!a.last_triggered) return `${at}Never ran`;
   const when = relTime(a.last_triggered);
-  return a.last_result && a.last_result !== 'done' ? `${when} · ${a.last_result}` : `Last ran ${when}`;
+  return a.last_result && a.last_result !== 'done' ? `${at}${when} · ${a.last_result}` : `${at}Last ran ${when}`;
 }
 
 // ── Editor ─────────────────────────────────────────────────────────────────
@@ -283,6 +301,8 @@ function toForm(a) {
     name: a?.name ?? '',
     enabled: a?.enabled ?? true,
     trigger: {
+      type: a?.trigger?.type === 'time' ? 'time' : 'mqtt',
+      times: Array.isArray(a?.trigger?.at) ? [...a.trigger.at] : [a?.trigger?.at ?? '17:00'],
       topics: Array.isArray(a?.trigger?.topic) ? [...a.trigger.topic] : [a?.trigger?.topic ?? ''],
       from: a?.trigger?.from ?? '',
       to: a?.trigger?.to ?? '',
@@ -311,11 +331,14 @@ function fromForm(f) {
     s.type === 'wait_for' ? { type: 'wait_for', topic: s.topic, equals: s.equals, timeout_s: s.timeout_s } :
                             { type: 'delay', seconds: s.seconds });
   const topics = f.trigger.topics.map(t => t.trim()).filter(Boolean);
+  const times = f.trigger.times.filter(Boolean);
   return {
     name: f.name,
     enabled: f.enabled,
     mode: f.mode,
-    trigger: { topic: topics.length === 1 ? topics[0] : topics, from: f.trigger.from, to: f.trigger.to },
+    trigger: f.trigger.type === 'time'
+      ? { type: 'time', at: times.length === 1 ? times[0] : times }
+      : { type: 'mqtt', topic: topics.length === 1 ? topics[0] : topics, from: f.trigger.from, to: f.trigger.to },
     conditions,
     actions,
   };
@@ -404,6 +427,8 @@ defineExpose({ openAdd });
   flex-shrink: 0;
 }
 .sun-icon { width: 12px; height: 12px; }
+/* Make room for the dashboard's + and ✎ buttons that overlay the header in edit mode */
+.sun-state--editing { margin-right: 52px; }
 
 .empty-msg {
   flex: 1;
@@ -558,6 +583,7 @@ defineExpose({ openAdd });
 .editor-input:focus { border-color: var(--accent-blue); }
 .editor-input--narrow { width: auto; flex-shrink: 0; }
 .editor-input--num { width: 70px; }
+.editor-input--time { width: 120px; color-scheme: dark; }
 
 .step {
   display: flex;

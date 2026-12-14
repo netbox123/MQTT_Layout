@@ -156,7 +156,7 @@ defineExpose({ openAdd });
 .device-ip:hover { text-decoration: underline; }
 .row-edit-btn {
   background: none; border: none; color: var(--text-muted); font-size: 0.85rem;
-  cursor: pointer; padding: 0.1rem 0.25rem; border-radius: 4px; flex-shrink: 0; transition: color 0.15s;
+  cursor: pointer; padding: 0 0.25rem; line-height: 1; /* must not grow the row in edit mode */ border-radius: 4px; flex-shrink: 0; transition: color 0.15s;
 }
 .row-edit-btn:hover { color: var(--accent-blue); }
 

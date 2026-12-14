@@ -123,7 +123,9 @@ function stateVal(item) {
 function isOn(item) {
   const v = stateVal(item);
   if (v === null) return false;
-  return v === true || v === 1 || String(v).toLowerCase() === 'on' || String(v) === '1';
+  const str = String(v).toLowerCase();
+  // Alarm panels report armed_away / armed_home / triggered / disarmed instead of ON/OFF
+  return v === true || v === 1 || str === 'on' || str === '1' || str.startsWith('armed') || str === 'triggered';
 }
 
 function itemValue(item) {
@@ -217,13 +219,16 @@ function toggle(item) {
 
 .item-history-btn {
   position: absolute;
-  top: 4px;
-  right: 4px;
-  width: 18px;
-  height: 18px;
-  padding: 0;
-  background: none;
+  /* 34px transparent hit area; icon stays 18px at the same spot (4px from corner) */
+  top: -4px;
+  right: -4px;
+  width: 34px;
+  height: 34px;
+  padding: 8px;
+  z-index: 2;
+  background: transparent;
   border: none;
+  border-radius: 6px;
   color: var(--text-muted);
   opacity: 0.35;
   cursor: pointer;

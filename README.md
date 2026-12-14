@@ -107,6 +107,7 @@ These are served at `/sounds/` and used by the notification system.
 | `wiim` | WiiM / LinkPlay streamer — volume slider and input selector with custom labels |
 | `scenes` | Lighting scene sequencer — play ordered sequences of dimmer, fade, random and light steps (publishes MQTT directly to ESP32-backed lights, falling back to HA only for non-MQTT entities) |
 | `automations` | Server-side automation rules — enable/disable toggle, last run and result per rule, dark/light indicator; add, edit and delete rules in edit mode |
+| `serverlog` | Live server console output (last 1000 lines, kept across restarts in `server/data/server_log.jsonl`) — text filter, warnings/errors-only toggle, follows new lines; served by `GET /api/logs?after=<seq>` |
 | `theme` | UI theme manager — create and apply custom color and font themes with live preview |
 | `irtransmitter` | ESP32 IR transmitter registry — add, edit and delete transmitters (id, name, IP) |
 | `irreceiver` | IR device registry — register TVs and soundbars, assign a transmitter, learn commands from a physical remote, open a styled remote control |
@@ -221,6 +222,7 @@ Each rule has three parts:
 | Part | Options |
 |---|---|
 | **When** (trigger) | One or more MQTT topics change, optionally `from` and/or `to` a specific value. Fires only on a real change between two known values, so retained messages received at startup or on reconnect never fire a rule |
+| **When** (time) | `{ "type": "time", "at": "17:00" }` (or a list of `HH:MM` times): fires every day at that local time (server clock), once per minute |
 | **Only if** (conditions) | **Sun**: dark (below the horizon) or light, calculated locally from `location.lat` / `location.lon` (no API needed). **Topic state**: a topic *is* / *is not* a value |
 | **Then** (actions, in order) | **Publish** a payload to a topic · **Wait for** a topic to reach a value (with a timeout; the rule stops if it doesn't arrive) · **Delay** N seconds |
 

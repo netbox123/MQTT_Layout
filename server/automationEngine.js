@@ -6,7 +6,8 @@
 // Rule shape:
 // {
 //   "id": "shed_outdoor_on_arrive", "name": "...", "enabled": true,
-//   "trigger":    { "type": "mqtt", "topic": "..." | ["...", "..."], "from": "not_home", "to": "home" },
+//   "trigger":    { "type": "mqtt", "topic": "..." | ["...", "..."], "from": "not_home", "to": "home" }
+//               | { "type": "time", "at": "17:00" | ["17:00", "23:00"] }   (server local time),
 //   "mode":       "single" (ignore triggers while running, default) | "restart" (cancel + start over),
 //   "conditions": [ { "type": "sun", "state": "below_horizon" },
 //                   { "type": "state", "topic": "...", "equals": "x" | ["x","y"], "not_equals": ... } ],
@@ -28,6 +29,8 @@ const CONFIG_FILE = process.env.AUTOMATIONS_CONFIG || path.join(__dirname, '../c
 const STATE_FILE = process.env.AUTOMATIONS_STATE || path.join(__dirname, 'data/automations_state.json');
 
 const triggerTopics = (t) => (Array.isArray(t?.topic) ? t.topic : t?.topic ? [t.topic] : []);
+const timeList = (t) => (Array.isArray(t?.at) ? t.at : t?.at ? [t.at] : []);
+const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 const asList = (v) => (v === undefined ? null : Array.isArray(v) ? v.map(String) : [String(v)]);
 
 export function createAutomationEngine({ mqttClient, wsServer }) {
@@ -116,11 +119,20 @@ export function createAutomationEngine({ mqttClient, wsServer }) {
     const name = str(input?.name);
     if (!name) return { error: 'Name is required' };
     const t = input.trigger ?? {};
-    const topicList = (Array.isArray(t.topic) ? t.topic : [t.topic]).map(str).filter(Boolean);
-    if (!topicList.length) return { error: 'Trigger topic is required' };
-    const trigger = { type: 'mqtt', topic: topicList.length === 1 ? topicList[0] : topicList };
-    if (str(t.from)) trigger.from = str(t.from);
-    if (str(t.to)) trigger.to = str(t.to);
+    let trigger;
+    if (t.type === 'time') {
+      const at = [...new Set((Array.isArray(t.at) ? t.at : [t.at]).map(str).filter(Boolean))].sort();
+      if (!at.length) return { error: 'Trigger time is required' };
+      const bad = at.find(x => !TIME_RE.test(x));
+      if (bad) return { error: `Invalid time ${bad} (use HH:MM)` };
+      trigger = { type: 'time', at: at.length === 1 ? at[0] : at };
+    } else {
+      const topicList = (Array.isArray(t.topic) ? t.topic : [t.topic]).map(str).filter(Boolean);
+      if (!topicList.length) return { error: 'Trigger topic is required' };
+      trigger = { type: 'mqtt', topic: topicList.length === 1 ? topicList[0] : topicList };
+      if (str(t.from)) trigger.from = str(t.from);
+      if (str(t.to)) trigger.to = str(t.to);
+    }
 
     const conditions = [];
     for (const c of input.conditions ?? []) {
@@ -317,6 +329,22 @@ export function createAutomationEngine({ mqttClient, wsServer }) {
     clearTimeout(debounce);
     debounce = setTimeout(load, 300);
   });
+
+  // Time triggers: check the local clock every few seconds, fire once per matching minute.
+  const timeFired = new Map(); // automation id -> "YYYY-MM-DD HH:MM" last fired
+  function checkTime() {
+    const d = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    const hhmm = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    const key = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${hhmm}`;
+    for (const a of config.automations) {
+      if (a.enabled === false || a.trigger?.type !== 'time') continue;
+      if (!timeList(a.trigger).includes(hhmm) || timeFired.get(a.id) === key) continue;
+      timeFired.set(a.id, key);
+      fire(a, `time ${hhmm}`);
+    }
+  }
+  setInterval(checkTime, 5000);
 
   // Keep the card's dark/light line fresh.
   setInterval(broadcast, 60000);

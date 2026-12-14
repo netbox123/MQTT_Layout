@@ -1012,7 +1012,7 @@ defineExpose({ openAdd });
   color: var(--text-muted);
   font-size: 0.85rem;
   cursor: pointer;
-  padding: 0.1rem 0.25rem;
+  padding: 0 0.25rem; line-height: 1; /* must not grow the row in edit mode */
   border-radius: 4px;
   flex-shrink: 0;
   transition: color 0.15s;

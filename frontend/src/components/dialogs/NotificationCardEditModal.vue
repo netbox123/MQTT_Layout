@@ -6,7 +6,7 @@
         <!-- Header row -->
         <div class="modal-header">
           <h2 class="modal-title">
-            {{ view === 'events' ? 'Notification Events' : (isNew ? 'New Notification Card' : 'Edit Notifications') }}
+            {{ view === 'events' ? 'Notification Events' : (isNew ? 'New Notification Card' : 'Edit Notification Card') }}
           </h2>
           <button v-if="view === 'notifications'" class="header-btn" type="button" @click="openEvents">Events</button>
           <button v-else class="header-btn" type="button" @click="view = 'notifications'">← Back</button>

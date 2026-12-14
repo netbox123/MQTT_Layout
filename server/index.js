@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { getLogs } from './logBuffer.js'; // first: captures all console output
 import express from 'express';
 import https from 'https';
 import { createServer } from 'http';
@@ -29,6 +30,39 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
 app.use(express.json());
 const httpServer = createServer(app);
+
+// ── Guest access (internet, no login) ────────────────────────────────────
+// Caddy adds "X-Guest: 1" to requests from the internet that have no dashboard login
+// (it strips any X-Guest the client sends itself). Guests may only VIEW the public pages:
+// no changes, no MQTT publishing, no Victron tunnel, only the cameras/topics on those pages.
+const PUBLIC_PAGES = ['/eva'];
+const isGuest = (req) => req.headers['x-guest'] === '1';
+const publicPageConfigs = () => (pageConfigs ?? []).filter((p) => PUBLIC_PAGES.includes(p.path));
+function collectValues(obj, keys, out = new Set()) {
+  if (Array.isArray(obj)) obj.forEach((v) => collectValues(v, keys, out));
+  else if (obj && typeof obj === 'object') {
+    for (const [k, v] of Object.entries(obj)) {
+      if (keys.includes(k) && typeof v === 'string' && v) out.add(v);
+      else collectValues(v, keys, out);
+    }
+  }
+  return out;
+}
+const guestTopics = () => collectValues(publicPageConfigs(), ['mqtt_topic', 'topic', 'state_topic', 'value_topic']);
+const guestCameraUrls = () => collectValues(publicPageConfigs(), ['stream_url', 'snapshot_url', 'url']);
+const GUEST_API = new Set(['/api/weather', '/api/camera/snapshot', '/api/camera/stream']);
+
+app.use((req, res, next) => {
+  if (!isGuest(req)) return next();
+  if (req.method !== 'GET' && req.method !== 'HEAD') return res.status(403).json({ error: 'read-only' });
+  if (req.path === '/api/pages') return res.json(publicPageConfigs());
+  if (req.path === '/api/notifications') return res.json([]);
+  if (req.path.startsWith('/api/camera/') && !guestCameraUrls().has(String(req.query.url ?? ''))) {
+    return res.status(403).json({ error: 'forbidden' });
+  }
+  if (req.path.startsWith('/api/') && !GUEST_API.has(req.path)) return res.status(403).json({ error: 'forbidden' });
+  next();
+});
 
 // Scan sound directories at startup
 const soundsRoot = path.join(__dirname, '../sounds');
@@ -75,17 +109,35 @@ app.get('/api/imageproxy', async (req, res) => {
   }
 });
 
-app.get('/api/lastfm', async (req, res) => {
-  const { api_key, artist, track } = req.query;
-  if (!api_key || !artist || !track) return res.status(400).end();
+// Album art for the playing song (radio streams): iTunes Search API, then Deezer — free, no key.
+// (Replaces Last.fm, whose API became Pro-only in 2026.) Only accepts a hit whose artist matches;
+// some streams send "Title - Artist", so the artist may be in either field.
+const artCache = new Map();
+app.get('/api/art', async (req, res) => {
+  const artist = String(req.query.artist ?? '').trim(), track = String(req.query.track ?? '').trim();
+  if (!artist || !track) return res.status(400).end();
+  const key = `${artist}\u0000${track}`.toLowerCase();
+  if (artCache.has(key)) return res.json({ url: artCache.get(key) });
+  const norm = (v) => String(v ?? '').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]/g, '');
+  const wants = [norm(artist), norm(track)].filter(Boolean);
+  const same = (a) => { const n = norm(a); return !!n && wants.some((w) => n.includes(w) || w.includes(n)); };
+  const term = encodeURIComponent(`${artist} ${track}`);
+  let url = null;
   try {
-    const url = `https://ws.audioscrobbler.com/2.0/?method=track.getInfo&api_key=${encodeURIComponent(api_key)}&artist=${encodeURIComponent(artist)}&track=${encodeURIComponent(track)}&format=json`;
-    const upstream = await fetch(url);
-    const data = await upstream.json();
-    res.json(data);
-  } catch {
-    res.status(502).end();
+    const d = await (await fetch(`https://itunes.apple.com/search?entity=song&limit=10&term=${term}`)).json();
+    const hit = (d.results ?? []).find((r) => r.artworkUrl100 && same(r.artistName));
+    if (hit) url = hit.artworkUrl100.replace(/\/\d+x\d+bb\./, '/600x600bb.');
+  } catch { /* try Deezer */ }
+  if (!url) {
+    try {
+      const d = await (await fetch(`https://api.deezer.com/search?limit=10&q=${term}`)).json();
+      const hit = (d.data ?? []).find((r) => r.album?.cover_big && same(r.artist?.name));
+      if (hit) url = hit.album.cover_big;
+    } catch { /* none */ }
   }
+  if (artCache.size > 300) artCache.clear();
+  artCache.set(key, url);
+  res.json({ url });
 });
 
 // REST endpoint — frontend fetches this once to build its router and sidebar
@@ -624,7 +676,7 @@ app.get(/^(?!\/api).*/, (req, res) => {
 });
 
 // Create WebSocket server (noServer mode — upgrade routing handled below)
-const wsServer = createWsServer();
+const wsServer = createWsServer({ guestTopics });
 
 // ── Notification events persistence ───────────────────────────────────────
 const EVENTS_FILE = path.join(__dirname, '../config/notification_events.json');
@@ -746,6 +798,9 @@ function victronTcpTunnel(req, socket, head, host, port) {
 
 httpServer.on('upgrade', (req, socket, head) => {
   const pathname = new URL(req.url, 'http://localhost').pathname;
+
+  // Guests (internet, no login) only get the read-only /ws feed — never the Victron tunnel
+  if (isGuest(req) && pathname !== '/ws') { socket.destroy(); return; }
 
   if (pathname === '/ws') {
     wsServer.handleUpgrade(req, socket, head, (ws) => {
@@ -1171,6 +1226,9 @@ app.delete('/api/automations/:id', (req, res) => {
 });
 // All MQTT topics the server has seen (for topic suggestions in editors)
 app.get('/api/topics', (_req, res) => res.json(wsServer.knownTopics().sort()));
+
+// Server log ring buffer for the Server Log card (?after=<seq> for new lines only)
+app.get('/api/logs', (req, res) => res.json(getLogs(req.query.after)));
 
 // LG webOS TVs: Wake-on-LAN + local control socket over MQTT (lgtv/<id>/cmd).
 startLgtvBridge(loadMqttConfig());

@@ -32,13 +32,13 @@
     },
     {
       "name": "Homeassistant",
-      "url": "http://192.168.0.100:8123",
+      "url": "http://mqtt.home.arpa:8123",
       "category": "Home",
       "order": 2
     },
     {
       "name": "CasaOS",
-      "url": "http://192.168.0.100/#/login",
+      "url": "http://mqtt.home.arpa/#/login",
       "category": "Home",
       "order": 3
     },
@@ -56,7 +56,7 @@
     },
     {
       "name": "Site Dashboard",
-      "url": "http://192.168.0.20:9000",
+      "url": "http://sites.home.arpa:9000",
       "category": "Home",
       "order": 6
     },
