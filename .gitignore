@@ -40,3 +40,8 @@ config/automations.json
 
 # Winch tow recordings (runtime data)
 config/tows/
+
+# Local backups and private server notes (may contain logins or home network details)
+*.before-*
+config/backup-*/
+SERVER-RECIPE.md
