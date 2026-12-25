@@ -245,6 +245,7 @@ function cancelEditing() {
 }
 
 async function deletePage() {
+  if (!confirm(`Delete page "${editingPage.value.name}" and all its cards?`)) return;
   const slug = editingPage.value.path.replace(/^\//, '');
   try {
     const res = await fetch(`/api/pages/${slug}`, { method: 'DELETE' });
